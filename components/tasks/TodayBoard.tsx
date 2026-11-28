@@ -15,10 +15,7 @@ import { workoutFromTask } from "@/lib/task-workout";
 import DailyQuote from "@/components/summary/DailyQuote";
 import QuickWorkout from "@/components/workouts/QuickWorkout";
 import { carriedOnServer, readCarried, rememberCarried, subscribeCarried } from "@/lib/carried";
-
-function subscribe() {
-  return () => {};
-}
+import { subscribeLocalDay } from "@/lib/local-day";
 
 async function syncLinkedWorkout(task: Pick<Task, "id" | "task_date" | "title" | "note" | "kind">) {
   const supabase = createClient();
@@ -95,7 +92,7 @@ export default function TodayBoard() {
 }
 
 function TaskScreen() {
-  const todayKey = useSyncExternalStore(subscribe, toDayKey, () => "");
+  const todayKey = useSyncExternalStore(subscribeLocalDay, toDayKey, () => "");
   const [picked, setPicked] = useState("");
   const activeDate = picked || todayKey;
   const [tasks, setTasks] = useState<Task[]>([]);

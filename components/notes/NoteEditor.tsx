@@ -33,7 +33,10 @@ export default function NoteEditor({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const paper = useRef<HTMLDivElement | null>(null);
-  const savedRange = useRef<Range | null>(null);
+  const highlightRange = useRef<Range | null>(null);
+  const caretRange = useRef<Range | null>(null);
+  const highlightAt = useRef(0);
+  const typingAt = useRef(0);
   const ready = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ title: "", body: "" });
@@ -86,20 +89,20 @@ export default function NoteEditor({
     function sync() {
       const page = paper.current;
       const selection = document.getSelection();
-      if (!page || !selection?.anchorNode || !page.contains(selection.anchorNode)) return;
-      if (selection.rangeCount > 0) savedRange.current = selection.getRangeAt(0).cloneRange();
-      try {
-        const block = document.queryCommandValue("formatBlock");
-        setMarks({
-          bold: document.queryCommandState("bold"),
-          italic: document.queryCommandState("italic"),
-          heading: /h2/i.test(block),
-          bullets: document.queryCommandState("insertUnorderedList"),
-          numbers: document.queryCommandState("insertOrderedList"),
-        });
-      } catch {
-        setMarks({ bold: false, italic: false, heading: false, bullets: false, numbers: false });
+      if (!page || !selection || selection.rangeCount === 0 || !selection.anchorNode || !page.contains(selection.anchorNode)) return;
+      const range = selection.getRangeAt(0).cloneRange();
+      if (range.collapsed) caretRange.current = range;
+      else {
+        highlightRange.current = range;
+        highlightAt.current = Date.now();
       }
+      const start = range.startContainer instanceof HTMLElement ? range.startContainer : range.startContainer.parentElement;
+      const bold = Boolean(start?.closest("strong, b"));
+      const italic = Boolean(start?.closest("em, i"));
+      const heading = Boolean(start?.closest("h2"));
+      const bullets = Boolean(start?.closest("ul"));
+      const numbers = Boolean(start?.closest("ol"));
+      setMarks({ bold, italic, heading, bullets, numbers });
     }
     document.addEventListener("selectionchange", sync);
     return () => document.removeEventListener("selectionchange", sync);
@@ -111,16 +114,31 @@ export default function NoteEditor({
     if (ready.current) schedule(latest.current.title, html);
   }
 
-  function placeCaret() {
+  function rememberCaret() {
+    typingAt.current = Date.now();
     const page = paper.current;
     const selection = document.getSelection();
-    if (!page || !selection) return;
+    if (!page || !selection || selection.rangeCount === 0 || !selection.anchorNode || !page.contains(selection.anchorNode)) return;
+    const range = selection.getRangeAt(0);
+    if (range.collapsed) caretRange.current = range.cloneRange();
+  }
+
+  function restoreSelection(): Range | null {
+    const page = paper.current;
+    const selection = document.getSelection();
+    if (!page || !selection) return null;
     page.focus();
-    const saved = savedRange.current;
-    if (saved && page.contains(saved.startContainer)) {
-      selection.removeAllRanges();
-      selection.addRange(saved);
-      return;
+    const useHighlight = highlightRange.current && highlightAt.current > typingAt.current;
+    const saved = (useHighlight ? highlightRange.current : caretRange.current) ?? highlightRange.current ?? caretRange.current;
+    if (saved && page.contains(saved.commonAncestorContainer)) {
+      try {
+        selection.removeAllRanges();
+        selection.addRange(saved);
+        return saved;
+      } catch {
+        highlightRange.current = null;
+        caretRange.current = null;
+      }
     }
     if (visibleText(page.innerHTML).length === 0) page.innerHTML = "<p><br></p>";
     const range = document.createRange();
@@ -128,27 +146,79 @@ export default function NoteEditor({
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    savedRange.current = range.cloneRange();
+    caretRange.current = range.cloneRange();
+    return range;
   }
 
-  function apply(command: string, value?: string) {
-    placeCaret();
-    let worked = document.execCommand(command, false, value);
-    if (!worked && command === "formatBlock" && value) {
-      const alternate = value.startsWith("<") ? value.slice(1, -1) : `<${value}>`;
-      worked = document.execCommand(command, false, alternate);
-    }
+  function toggleInline(tag: "strong" | "em") {
+    const page = paper.current;
+    const range = restoreSelection();
     const selection = document.getSelection();
-    if (selection && selection.rangeCount > 0 && paper.current?.contains(selection.anchorNode)) {
-      savedRange.current = selection.getRangeAt(0).cloneRange();
+    if (!page || !range || !selection) return;
+    const upper = tag.toUpperCase();
+    const host = closestTag(range.startContainer, upper, page);
+    if (host && (range.collapsed || host.contains(range.endContainer))) {
+      unwrap(host);
+    } else if (range.collapsed) {
+      const mark = document.createElement(tag);
+      mark.appendChild(document.createTextNode("\u200b"));
+      range.insertNode(mark);
+      const caret = document.createRange();
+      caret.setStart(mark.firstChild ?? mark, 1);
+      caret.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+      caretRange.current = caret.cloneRange();
+    } else {
+      const mark = document.createElement(tag);
+      mark.appendChild(range.extractContents());
+      range.insertNode(mark);
+      const next = document.createRange();
+      next.selectNodeContents(mark);
+      selection.removeAllRanges();
+      selection.addRange(next);
+      highlightRange.current = next.cloneRange();
+      highlightAt.current = Date.now();
     }
     capture();
   }
 
-  function heading() {
-    placeCaret();
-    const current = document.queryCommandValue("formatBlock");
-    apply("formatBlock", /h2/i.test(current) ? "p" : "h2");
+  function toggleHeading() {
+    const page = paper.current;
+    const range = restoreSelection();
+    if (!page || !range) return;
+    const block = ensureBlock(page, range);
+    const next = block.tagName === "H2" ? "p" : "h2";
+    replaceTag(block, next);
+    capture();
+  }
+
+  function toggleList(ordered: boolean) {
+    const page = paper.current;
+    const range = restoreSelection();
+    if (!page || !range) return;
+    const wanted = ordered ? "OL" : "UL";
+    const current = closestTag(range.startContainer, "OL", page) ?? closestTag(range.startContainer, "UL", page);
+    if (current?.tagName === wanted) {
+      const parent = current.parentNode;
+      if (!parent) return;
+      for (const item of [...current.children]) {
+        const paragraph = document.createElement("p");
+        paragraph.innerHTML = item.innerHTML || "<br>";
+        parent.insertBefore(paragraph, current);
+      }
+      current.remove();
+    } else if (current) {
+      replaceTag(current, ordered ? "ol" : "ul");
+    } else {
+      const block = ensureBlock(page, range);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      const item = document.createElement("li");
+      item.innerHTML = block.innerHTML || "<br>";
+      list.appendChild(item);
+      block.replaceWith(list);
+    }
+    capture();
   }
 
   function schedule(nextTitle: string, nextBody: string) {
@@ -244,8 +314,11 @@ export default function NoteEditor({
             aria-label="Note"
             contentEditable
             suppressContentEditableWarning
-            onInput={capture}
-            className="min-h-[58vh] w-full text-lg leading-8 outline-none [&_em]:text-slate-500 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-bold [&_h2:not(:first-child)]:border-t [&_h2:not(:first-child)]:border-slate-200 [&_h2:not(:first-child)]:pt-4 [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:font-bold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6"
+            onInput={() => {
+              rememberCaret();
+              capture();
+            }}
+            className="min-h-[58vh] w-full text-lg leading-8 outline-none [&_b]:font-bold [&_em]:italic [&_em]:text-slate-500 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-bold [&_h2:not(:first-child)]:border-t [&_h2:not(:first-child)]:border-slate-200 [&_h2:not(:first-child)]:pt-4 [&_i]:italic [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:font-bold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6"
           />
         </div>
       </section>
@@ -254,20 +327,20 @@ export default function NoteEditor({
         style={{ bottom: `calc(${installVisible ? "16rem" : "5.25rem"} + env(safe-area-inset-bottom))` }}
       >
         <div className="pointer-events-auto mr-16 flex w-full items-stretch rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-[0_10px_30px_rgba(15,23,42,0.18)] backdrop-blur">
-          <ToolButton label="Heading" pressed={marks.heading} onPress={heading}>
+          <ToolButton label="Heading" pressed={marks.heading} onPress={toggleHeading}>
             <HeadingIcon />
           </ToolButton>
-          <ToolButton label="Bold" pressed={marks.bold} onPress={() => apply("bold")}>
+          <ToolButton label="Bold" pressed={marks.bold} onPress={() => toggleInline("strong")}>
             <BoldIcon />
           </ToolButton>
-          <ToolButton label="Italic" pressed={marks.italic} onPress={() => apply("italic")}>
+          <ToolButton label="Italic" pressed={marks.italic} onPress={() => toggleInline("em")}>
             <ItalicIcon />
           </ToolButton>
           <span className="mx-1 my-2 w-px bg-slate-200" aria-hidden />
-          <ToolButton label="Bullet list" pressed={marks.bullets} onPress={() => apply("insertUnorderedList")}>
+          <ToolButton label="Bullet list" pressed={marks.bullets} onPress={() => toggleList(false)}>
             <BulletIcon />
           </ToolButton>
-          <ToolButton label="Numbered list" pressed={marks.numbers} onPress={() => apply("insertOrderedList")}>
+          <ToolButton label="Numbered list" pressed={marks.numbers} onPress={() => toggleList(true)}>
             <NumberIcon />
           </ToolButton>
         </div>
@@ -380,6 +453,42 @@ function NumberIcon() {
       <path d="M11 7h8M11 12h8M11 17h8M6 6.5v3M5 17.5c.4.8 1.2 1.2 2 .8.6-.3.8-.8.5-1.3-.4-.6-1.4-.6-1.8 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
+}
+
+function closestTag(node: Node, tag: string, root: HTMLElement): HTMLElement | null {
+  let current: Node | null = node;
+  while (current && current !== root) {
+    if (current instanceof HTMLElement && current.tagName === tag) return current;
+    current = current.parentNode;
+  }
+  return null;
+}
+
+function unwrap(host: HTMLElement) {
+  const parent = host.parentNode;
+  if (!parent) return;
+  while (host.firstChild) parent.insertBefore(host.firstChild, host);
+  host.remove();
+  parent.normalize();
+}
+
+function replaceTag(block: HTMLElement, tag: string) {
+  const next = document.createElement(tag);
+  next.innerHTML = block.innerHTML || "<br>";
+  block.replaceWith(next);
+}
+
+function ensureBlock(page: HTMLElement, range: Range): HTMLElement {
+  let current: Node | null = range.startContainer;
+  while (current && current !== page) {
+    if (current instanceof HTMLElement && /^(P|H2|LI|DIV)$/.test(current.tagName)) return current;
+    current = current.parentNode;
+  }
+  const paragraph = document.createElement("p");
+  while (page.firstChild) paragraph.appendChild(page.firstChild);
+  if (!paragraph.innerHTML.trim()) paragraph.innerHTML = "<br>";
+  page.appendChild(paragraph);
+  return paragraph;
 }
 
 function escapeHtml(value: string): string {

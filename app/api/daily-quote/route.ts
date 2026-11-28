@@ -96,6 +96,11 @@ export async function POST(request: Request) {
   } catch {
     brief = `Day ${today}.`;
   }
+  const recent = await supabase.from("daily_quotes").select("quote, author").order("day", { ascending: false }).limit(21);
+  const used = ((recent.data ?? []) as { quote?: string; author?: string }[])
+    .map((row) => (typeof row.quote === "string" && typeof row.author === "string" ? `${row.quote} — ${row.author}` : ""))
+    .filter(Boolean)
+    .slice(0, 20);
 
   const result = await completeChat(
     apiKey,
@@ -103,9 +108,9 @@ export async function POST(request: Request) {
       {
         role: "system",
         content:
-          'Choose one real, well-known motivational quote. Reply with JSON only: {"quote":"...","author":"Full Name"}. The quote is that person\'s actual words, under 180 characters, and does not include their name. The author is the real person who said it. Do not invent a quote or give a line to the wrong person. No medical advice.',
+          'Choose one real, well-known motivational quote that is not in the recent list. Reply with JSON only: {"quote":"...","author":"Full Name"}. The quote is that person\'s actual words, under 180 characters, and does not include their name. The author is the real person who said it. Do not invent a quote or give a line to the wrong person. No medical advice.',
       },
-      { role: "user", content: brief },
+      { role: "user", content: `${brief}\n\nDo not repeat these recent quotes:\n${used.join("\n") || "None yet."}` },
     ],
     120,
     true,

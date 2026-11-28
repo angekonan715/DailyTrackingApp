@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLocalDay } from "@/lib/local-day";
 
 export default function DailyQuote({
   today,
@@ -14,14 +15,16 @@ export default function DailyQuote({
   const [quote, setQuote] = useState<string | null>(null);
   const [author, setAuthor] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const localToday = useLocalDay();
+  const day = localToday || today;
 
   useEffect(() => {
-    if (!today) return;
+    if (!day) return;
     let cancelled = false;
     async function run() {
       try {
         const params = new URLSearchParams({
-          today,
+          today: day,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         const loaded = await fetch(`/api/daily-quote?${params}`, { cache: "no-store" });
@@ -40,7 +43,7 @@ export default function DailyQuote({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            today,
+            today: day,
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }),
         });
@@ -66,7 +69,7 @@ export default function DailyQuote({
     return () => {
       cancelled = true;
     };
-  }, [today, quiet]);
+  }, [day, quiet]);
 
   if (!quote) {
     return note ? <p className="text-sm text-muted">{note}</p> : null;
