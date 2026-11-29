@@ -39,7 +39,7 @@ async function callerContext(request: Request) {
 }
 
 const COACH_SYSTEM =
-  'You coach this one person from their Daily Hub log only. Reply with JSON only: {"summary":"...","recommendations":["...","...","..."],"tips":["...","...","..."]}. Summary is two sentences about their actual week and must name a specific book, hobby, workout type, to-do, or number from the log. Each recommendation is one next step that cites a fact from the log, under 180 characters. Each tip names something they already logged and what to carry forward, under 140 characters. Skip a category that has no data. Do not invent activity. Do not give advice that would fit anyone. Do not give medical advice, diagnoses, or diet plans. Encourage; do not scold.';
+  'You coach this one person from their Daily Hub log only. Reply with JSON only, no markdown: {"summary":"...","recommendations":["...","...","..."],"tips":["...","...","..."]}. summary is one or two short sentences and must name a book, hobby, workout, to-do, or number from the log. recommendations is exactly 3 strings. tips is exactly 3 strings. Every string is under 120 characters and cites a fact from the log. Always return all 3 recommendations and all 3 tips. Use only facts you are given. Do not invent activity. Do not give advice that would fit anyone. Do not give medical advice. Encourage; do not scold.';
 
 export async function GET(request: Request) {
   const context = await callerContext(request);
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       { role: "system", content: COACH_SYSTEM },
       { role: "user", content: brief },
     ],
-    500,
+    800,
     true,
   );
   if ("error" in result) return json({ error: result.error }, result.status);

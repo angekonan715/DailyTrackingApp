@@ -43,14 +43,29 @@ export interface CoachInsight {
   personal: boolean;
 }
 
+function lineText(item: unknown): string {
+  if (typeof item === "string") return item.trim();
+  if (item && typeof item === "object") {
+    const record = item as { text?: unknown; tip?: unknown; recommendation?: unknown };
+    const text = record.text ?? record.tip ?? record.recommendation;
+    if (typeof text === "string") return text.trim();
+  }
+  return "";
+}
+
 function cleanLines(value: unknown, limit: number, max: number): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
+  const items = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  return items
+    .map(lineText)
     .filter(Boolean)
     .slice(0, limit)
     .map((item) => item.slice(0, max));
+}
+
+function asText(value: unknown, max: number): string {
+  if (typeof value === "string") return value.trim().slice(0, max);
+  if (Array.isArray(value)) return cleanLines(value, 4, max).join(" ").slice(0, max);
+  return "";
 }
 
 export function parseTips(content: string): string[] | null {
@@ -60,9 +75,12 @@ export function parseTips(content: string): string[] | null {
 /** Accepts a legacy tip list or the fuller coach object. */
 export function parseCoach(content: string): CoachInsight | null {
   const trimmed = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  const body = start >= 0 && end > start ? trimmed.slice(start, end + 1) : trimmed;
   let value: unknown;
   try {
-    value = JSON.parse(trimmed);
+    value = JSON.parse(body);
   } catch {
     return null;
   }
@@ -75,20 +93,28 @@ export function readStoredInsight(value: unknown): CoachInsight | null {
     return tips.length === 3 ? { summary: "", recommendations: [], tips, personal: false } : null;
   }
   if (!value || typeof value !== "object") return null;
-  const record = value as { summary?: unknown; recommendations?: unknown; tips?: unknown; personal?: unknown };
-  const tips = cleanLines(record.tips, 3, 180);
-  if (tips.length !== 3) return null;
-  const summary = typeof record.summary === "string" ? record.summary.trim().slice(0, 400) : "";
+  const record = value as {
+    summary?: unknown;
+    recommendations?: unknown;
+    next?: unknown;
+    tips?: unknown;
+    keep?: unknown;
+    personal?: unknown;
+  };
+  const tips = cleanLines(record.tips ?? record.keep, 3, 180);
+  const recommendations = cleanLines(record.recommendations ?? record.next, 3, 200);
+  const summary = asText(record.summary, 400);
+  if (!summary && recommendations.length === 0 && tips.length === 0) return null;
   return {
     summary,
-    recommendations: cleanLines(record.recommendations, 3, 200),
+    recommendations,
     tips,
     personal: record.personal === true,
   };
 }
 
 export function insightIsComplete(insight: CoachInsight): boolean {
-  return insight.summary.length > 0 && insight.recommendations.length === 3 && insight.tips.length === 3;
+  return insight.summary.length > 0 && insight.recommendations.length > 0 && insight.tips.length > 0;
 }
 
 /** A saved week counts only when the coaching was written from this person's log. */
