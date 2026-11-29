@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 const primary =
-  "min-h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-white disabled:opacity-60 dark:text-neutral-950";
+  "min-h-12 w-full border border-[#cbbfaa] px-4 text-base text-[#241c16] disabled:opacity-60 dark:border-[#5c5146] dark:text-[#f4ecdf]";
 
 interface InsightBody {
   summary?: string | null;
@@ -102,37 +102,37 @@ export default function WeeklyInsight({ today }: { today: string }) {
   }
 
   return (
-    <section className="rounded-2xl bg-card p-4">
-      <h2 className="font-semibold">This week</h2>
-      <p className="mt-1 text-sm text-muted">
+    <section className="border-t border-[#e6d9c8] py-6 dark:border-[#3a322b]">
+      <h2 className="text-xl font-normal">This week</h2>
+      <p className="mt-2 text-sm leading-6 text-[#6b5e51] dark:text-[#cbbba6]">
         {sharedSpend ? "Family coach · " : ""}
         {money(monthCents)} of $5 used this month
       </p>
-      {loading || asking ? <div className="mt-3 h-16 animate-pulse rounded-xl bg-background" /> : null}
-      {notice ? <p className="mt-3 text-sm text-muted">{notice}</p> : null}
-      {error ? <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
-      {summary ? <p className="mt-3 text-sm leading-6">{summary}</p> : null}
+      {loading || asking ? <div className="mt-4 h-16 animate-pulse bg-[#efe6d8] dark:bg-[#2a241e]" /> : null}
+      {notice ? <p className="mt-4 text-base leading-7 text-[#6b5e51] dark:text-[#cbbba6]">{notice}</p> : null}
+      {error ? <p className="mt-4 text-sm text-red-700 dark:text-red-300">{error}</p> : null}
+      {summary ? <p className="mt-4 text-base leading-8">{summary}</p> : null}
       {recommendations.length > 0 ? (
         <>
-          <h3 className="mt-4 text-sm font-semibold">From a coach</h3>
-          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm">
+          <h3 className="mt-6 text-lg font-normal">From a coach</h3>
+          <ul className="mt-3 list-disc space-y-3 pl-5 text-base leading-7">
             {recommendations.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">General coaching, not medical advice.</p>
+          <p className="mt-3 text-sm text-[#6b5e51] dark:text-[#cbbba6]">General coaching, not medical advice.</p>
         </>
       ) : null}
       {tips ? (
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+        <ol className="mt-4 list-decimal space-y-3 pl-5 text-base leading-7">
           {tips.map((tip) => (
             <li key={tip}>{tip}</li>
           ))}
         </ol>
       ) : null}
-      {summary && cached ? <p className="mt-3 text-sm text-muted">Saved for this week.</p> : null}
+      {summary && cached ? <p className="mt-4 text-sm text-[#6b5e51] dark:text-[#cbbba6]">Saved for this week.</p> : null}
       {!loading && !asking && !summary && !notice ? (
-        <button type="button" onClick={() => void ask()} className={`mt-3 ${primary}`}>
+        <button type="button" onClick={() => void ask()} className={`mt-4 ${primary}`}>
           Write this week
         </button>
       ) : null}

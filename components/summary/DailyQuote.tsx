@@ -3,13 +3,17 @@
 import { useEffect, useState } from "react";
 import { useLocalDay } from "@/lib/local-day";
 
+const serif = '"Iowan Old Style", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif';
+
 export default function DailyQuote({
   today,
   quiet = false,
+  embedded = false,
   className = "",
 }: {
   today: string;
   quiet?: boolean;
+  embedded?: boolean;
   className?: string;
 }) {
   const [quote, setQuote] = useState<string | null>(null);
@@ -72,14 +76,22 @@ export default function DailyQuote({
   }, [day, quiet]);
 
   if (!quote) {
-    return note ? <p className="text-sm text-muted">{note}</p> : null;
+    return note ? (
+      <p className="text-sm text-[#7a6a58]" style={{ fontFamily: serif }}>
+        {note}
+      </p>
+    ) : null;
   }
 
+  const frame = embedded
+    ? "px-2 py-8 text-center"
+    : "-mx-4 bg-[#fbf7f0] px-8 py-10 text-center text-[#241c16] dark:bg-[#141210] dark:text-[#f4ecdf]";
+
   return (
-    <section className={`rounded-2xl bg-card px-4 py-3 ${className}`.trim()}>
-      <p className="text-xs font-medium text-muted">For today</p>
-      <p className="mt-1 text-base leading-6">“{quote}”</p>
-      {author ? <p className="mt-1 text-sm font-semibold">— {author}</p> : null}
+    <section className={`${frame} ${className}`.trim()} style={{ fontFamily: serif }}>
+      <p className="text-[11px] uppercase tracking-[0.28em] text-[#8a7764] dark:text-[#cbbba6]">For today</p>
+      <p className="mx-auto mt-5 max-w-[24rem] text-[1.35rem] leading-9">“{quote}”</p>
+      {author ? <p className="mt-5 text-base italic text-[#5c5146] dark:text-[#d9cbb8]">— {author}</p> : null}
     </section>
   );
 }

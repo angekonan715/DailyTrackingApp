@@ -202,8 +202,8 @@ export default function FamilyBoard({ todayKey }: { todayKey: string }) {
   const mine = members.find((member) => member.user_id === me);
 
   return (
-    <section className="mb-5 rounded-2xl bg-card p-4">
-      <h2 className="font-semibold">Family</h2>
+    <section className="mb-5 border-t border-[#e6d9c8] pt-6 dark:border-[#3a322b]">
+      <h2 className="font-serif text-xl font-normal">Family</h2>
       <p className="mt-1 text-sm text-muted">
         Each person has their own tasks, workouts, and books. Share a summary only if you want the others to see it.
       </p>

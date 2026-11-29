@@ -12,6 +12,8 @@ import { ALL_GOAL_METRICS } from "@/lib/goals";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { addDays, dayStreak, parseDayKey, startOfWeek, toDayKey } from "@/lib/dates";
+import { subscribeLocalDay } from "@/lib/local-day";
+import DailyQuote from "@/components/summary/DailyQuote";
 import { pagesLeft, percentComplete } from "@/lib/books";
 import {
   activeDayStreak,
@@ -23,10 +25,6 @@ import {
 } from "@/lib/workouts";
 
 const UNIT_KEY = "daily-hub-distance-unit";
-
-function subscribeToday() {
-  return () => {};
-}
 
 function subscribeUnit(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -99,7 +97,7 @@ export default function SummaryBoard() {
 }
 
 function SummaryScreen() {
-  const todayKey = useSyncExternalStore(subscribeToday, toDayKey, () => "");
+  const todayKey = useSyncExternalStore(subscribeLocalDay, toDayKey, () => "");
   const unit = useSyncExternalStore(subscribeUnit, readUnit, () => "km" as DistanceUnit);
   const [data, setData] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,83 +144,84 @@ function SummaryScreen() {
   const todayDate = todayKey ? parseDayKey(todayKey) : null;
 
   return (
-    <>
-      <PageHeader title="Summary" subtitle="Today, this week, and this month against your goals" />
-      <GoalBoard metrics={ALL_GOAL_METRICS} charts />
-      {todayKey ? <FamilyBoard todayKey={todayKey} /> : null}
-      {todayKey ? (
-        <div className="mb-3">
-          <WeeklyInsight today={todayKey} />
-        </div>
-      ) : null}
+    <div
+      className="-mx-4 -mt-6 -mb-28 min-h-dvh bg-[#fbf7f0] px-6 pb-36 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1.25rem))] text-[#241c16] dark:bg-[#141210] dark:text-[#f4ecdf]"
+      style={pageType}
+    >
+      <header className="mb-2 text-center">
+        <p className="text-[11px] uppercase tracking-[0.28em] text-[#8a7764] dark:text-[#cbbba6]">Daily Hub</p>
+        <h1 className="mt-2 text-4xl font-normal tracking-tight">Summary</h1>
+      </header>
+      {todayKey ? <DailyQuote today={todayKey} quiet embedded /> : null}
+      {todayKey ? <WeeklyInsight today={todayKey} /> : null}
       {error ? (
-        <p role="alert" className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="border-t border-[#e6d9c8] py-4 text-sm text-red-700 dark:border-[#3a322b] dark:text-red-300">
           {error}
         </p>
       ) : null}
       {loading ? (
-        <div className="space-y-3">
-          <div className="h-24 animate-pulse rounded-2xl bg-card" />
-          <div className="h-24 animate-pulse rounded-2xl bg-card" />
-          <div className="h-24 animate-pulse rounded-2xl bg-card" />
+        <div className="space-y-4 border-t border-[#e6d9c8] py-6 dark:border-[#3a322b]">
+          <div className="h-4 w-24 animate-pulse bg-[#e6d9c8] dark:bg-[#3a322b]" />
+          <div className="h-4 animate-pulse bg-[#efe6d8] dark:bg-[#2a241e]" />
+          <div className="h-4 w-2/3 animate-pulse bg-[#efe6d8] dark:bg-[#2a241e]" />
         </div>
       ) : data && thisWeek && lastWeek && todayDate ? (
-        <div className="space-y-3">
-          <section className="rounded-2xl bg-card p-4">
-            <h2 className="font-semibold">Today</h2>
+        <div>
+          <section className={section}>
+            <h2 className={heading}>Today</h2>
             {todayTasks.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">No to-dos today.</p>
+              <p className={body}>No to-dos today.</p>
             ) : (
               <>
-                <p className="mt-2 text-sm">
+                <p className={body}>
                   {todayDone} of {todayTasks.length} done
                 </p>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-background">
-                  <div className="h-full bg-accent" style={{ width: `${todayPercent}%` }} />
+                <div className="mt-3 h-0.5 overflow-hidden bg-[#e6d9c8] dark:bg-[#3a322b]">
+                  <div className="h-full bg-[#5c4632] dark:bg-[#e7d3b0]" style={{ width: `${todayPercent}%` }} />
                 </div>
               </>
             )}
           </section>
 
-          <section className="rounded-2xl bg-card p-4">
-            <h2 className="font-semibold">Workouts</h2>
-            <p className="mt-2 text-sm">
+          <section className={section}>
+            <h2 className={heading}>Workouts</h2>
+            <p className={body}>
               This week: {formatMinutes(thisWeek.minutes)} · {thisWeek.count} workouts ·{" "}
               {formatDistance(thisWeek.distanceKm, unit)}
             </p>
-            <p className="mt-1 text-sm text-muted">
+            <p className={`${body} text-[#6b5e51] dark:text-[#cbbba6]`}>
               Last week: {formatMinutes(lastWeek.minutes)} · {lastWeek.count} workouts ·{" "}
               {formatDistance(lastWeek.distanceKm, unit)}
             </p>
           </section>
 
-          <section className="rounded-2xl bg-card p-4">
-            <h2 className="font-semibold">Steps</h2>
+          <section className={section}>
+            <h2 className={heading}>Steps</h2>
             {data.steps.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">
+              <p className={body}>
                 No steps this week.{" "}
-                <Link href="/workouts/import" className="font-medium text-accent">
+                <Link href="/workouts/import" className="underline decoration-[#cbbfaa] underline-offset-4">
                   Import a Samsung step file
                 </Link>
               </p>
             ) : (
-              <p className="mt-2 text-sm">
+              <p className={body}>
                 {stepTotal.toLocaleString()} this week
                 {todaySteps == null ? "" : ` · ${Number(todaySteps).toLocaleString()} today`}
               </p>
             )}
           </section>
 
-          <section className="rounded-2xl bg-card p-4">
-            <h2 className="font-semibold">Books in progress</h2>
+          <section className={section}>
+            <h2 className={heading}>Books in progress</h2>
             {reading.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">No book is marked Reading.</p>
+              <p className={body}>No book is marked Reading.</p>
             ) : (
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-3 space-y-3">
                 {reading.map((book) => (
-                  <li key={book.id} className="text-sm">
-                    <span className="font-medium">{book.title}</span>
-                    <span className="text-muted">
+                  <li key={book.id} className="text-base leading-7">
+                    <span>{book.title}</span>
+                    <span className="text-[#6b5e51] dark:text-[#cbbba6]">
                       {" "}
                       · {pagesLeft(book)} pages left · {percentComplete(book)}%
                     </span>
@@ -232,35 +231,49 @@ function SummaryScreen() {
             )}
           </section>
 
-          <section className="grid grid-cols-3 gap-2">
-            <Streak
-              label="To-do days"
-              value={dayStreak(
-                data.tasks.filter((task) => task.done).map((task) => task.task_date),
-                todayDate,
-              )}
-            />
-            <Streak label="Active days" value={activeDayStreak(data.workouts, todayDate)} />
-            <Streak
-              label="Reading days"
-              value={dayStreak(
-                data.sessions.map((session) => session.day),
-                todayDate,
-              )}
-            />
+          <section className={section}>
+            <h2 className={heading}>Steadiness</h2>
+            <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+              <Streak
+                label="To-do days"
+                value={dayStreak(
+                  data.tasks.filter((task) => task.done).map((task) => task.task_date),
+                  todayDate,
+                )}
+              />
+              <Streak label="Active days" value={activeDayStreak(data.workouts, todayDate)} />
+              <Streak
+                label="Reading days"
+                value={dayStreak(
+                  data.sessions.map((session) => session.day),
+                  todayDate,
+                )}
+              />
+            </div>
           </section>
-
         </div>
       ) : null}
-    </>
+      <div className="mt-8 border-t border-[#e6d9c8] pt-6 font-sans dark:border-[#3a322b]">
+        <GoalBoard metrics={ALL_GOAL_METRICS} charts />
+        {todayKey ? <FamilyBoard todayKey={todayKey} /> : null}
+      </div>
+    </div>
   );
 }
 
+const pageType = {
+  fontFamily: '"Iowan Old Style", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif',
+} as const;
+
+const section = "border-t border-[#e6d9c8] py-6 dark:border-[#3a322b]";
+const heading = "text-xl font-normal";
+const body = "mt-2 text-base leading-7";
+
 function Streak({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl bg-card px-2 py-4 text-center">
-      <p className="text-2xl font-bold">{value}</p>
-      <p className="mt-1 text-xs text-muted">{label}</p>
+    <div>
+      <p className="text-3xl font-normal">{value}</p>
+      <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#8a7764] dark:text-[#cbbba6]">{label}</p>
     </div>
   );
 }
