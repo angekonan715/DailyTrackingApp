@@ -7,10 +7,10 @@ export async function loadWeekBrief(supabase: SupabaseClient, today: string, tim
   const weekStart = weekStartKey(today);
   const weekEnd = nextWeekKey(weekStart);
   const [tasksResult, workoutsResult, stepsResult, sessionsResult, booksResult, hobbiesResult] = await Promise.all([
-    supabase.from("tasks").select("task_date, done").order("task_date", { ascending: false }).limit(2000),
+    supabase.from("tasks").select("task_date, done, title").order("task_date", { ascending: false }).limit(2000),
     supabase
       .from("workouts")
-      .select("started_at, duration_min, distance_km")
+      .select("started_at, duration_min, distance_km, type")
       .order("started_at", { ascending: false })
       .limit(1000),
     supabase.from("daily_steps").select("day, steps").gte("day", weekStart).lt("day", weekEnd),
@@ -21,12 +21,13 @@ export async function loadWeekBrief(supabase: SupabaseClient, today: string, tim
   const loadError = tasksResult.error ?? workoutsResult.error ?? stepsResult.error ?? sessionsResult.error ?? booksResult.error;
   if (loadError) throw new Error(loadError.message);
 
-  const tasks = (tasksResult.data ?? []) as { task_date: string; done: boolean }[];
+  const tasks = (tasksResult.data ?? []) as { task_date: string; done: boolean; title?: string }[];
   const weekTasks = tasks.filter((task) => task.task_date >= weekStart && task.task_date < weekEnd);
   const workouts = (workoutsResult.data ?? []) as {
     started_at: string;
     duration_min: number | string;
     distance_km: number | string | null;
+    type?: string;
   }[];
   const weekWorkouts = workouts.filter((workout) => {
     const day = dayKeyInZone(workout.started_at, timeZone);
@@ -71,5 +72,21 @@ export async function loadWeekBrief(supabase: SupabaseClient, today: string, tim
     ),
     books: books.map((book) => ({ title: book.title, pagesLeft: pagesLeft(book) })),
     hobbies,
+    openTasks: weekTasks
+      .filter((task) => !task.done)
+      .map((task) => task.title?.trim() ?? "")
+      .filter(Boolean)
+      .slice(0, 8),
+    workoutTypes: workoutTypeLine(weekWorkouts),
   });
+}
+
+function workoutTypeLine(workouts: { type?: string }[]): string[] {
+  const counts = new Map<string, number>();
+  for (const workout of workouts) {
+    const type = workout.type?.trim();
+    if (!type) continue;
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([type, count]) => (count > 1 ? `${type} ×${count}` : type));
 }

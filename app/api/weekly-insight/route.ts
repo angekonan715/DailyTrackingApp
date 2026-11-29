@@ -7,7 +7,7 @@ import {
   overCap,
   recordSpend,
 } from "@/lib/ai-server";
-import { insightIsComplete, isDayKey, isTimeZone, monthKey, parseCoach, readStoredInsight, weekStartKey } from "@/lib/coach";
+import { insightIsComplete, insightIsPersonal, isDayKey, isTimeZone, monthKey, parseCoach, readStoredInsight, weekStartKey } from "@/lib/coach";
 import { loadWeekBrief } from "@/lib/week-brief";
 
 function json(body: unknown, status = 200) {
@@ -39,7 +39,7 @@ async function callerContext(request: Request) {
 }
 
 const COACH_SYSTEM =
-  'You are a kind coach for one person. Reply with JSON only: {"summary":"...","recommendations":["...","...","..."],"tips":["...","...","..."]}. Summary is two sentences. Each recommendation is practical coaching under 180 characters. Each tip is one encouraging sentence under 140 characters. Use only the numbers you are given. Do not invent workouts, books, steps, or hobbies. Do not give medical advice, diagnoses, or diet plans. Encourage; do not scold.';
+  'You coach this one person from their Daily Hub log only. Reply with JSON only: {"summary":"...","recommendations":["...","...","..."],"tips":["...","...","..."]}. Summary is two sentences about their actual week and must name a specific book, hobby, workout type, to-do, or number from the log. Each recommendation is one next step that cites a fact from the log, under 180 characters. Each tip names something they already logged and what to carry forward, under 140 characters. Skip a category that has no data. Do not invent activity. Do not give advice that would fit anyone. Do not give medical advice, diagnoses, or diet plans. Encourage; do not scold.';
 
 export async function GET(request: Request) {
   const context = await callerContext(request);
@@ -61,11 +61,12 @@ export async function GET(request: Request) {
     return json({ error: error instanceof Error ? error.message : "Could not load the coach." }, 500);
   }
   const insight = readStoredInsight(stored.data?.tips);
+  const ready = insight != null && insightIsPersonal(insight);
   return json({
-    summary: insight?.summary || null,
-    recommendations: insight?.recommendations ?? [],
-    tips: insight?.tips ?? null,
-    cached: Boolean(insight && insightIsComplete(insight)),
+    summary: ready ? insight.summary : null,
+    recommendations: ready ? insight.recommendations : [],
+    tips: ready ? insight.tips : null,
+    cached: ready,
     monthCents: spend.householdCents,
     sharedSpend: spend.shared,
   });
@@ -95,7 +96,7 @@ export async function POST(request: Request) {
   }
 
   const existing = readStoredInsight(stored.data?.tips);
-  if (existing && insightIsComplete(existing)) {
+  if (existing && insightIsPersonal(existing)) {
     return json({
       summary: existing.summary,
       recommendations: existing.recommendations,
@@ -145,7 +146,6 @@ export async function POST(request: Request) {
   );
   if ("error" in result) return json({ error: result.error }, result.status);
 
-  const insight = parseCoach(result.content);
   let monthCents = spend.householdCents;
   try {
     await recordSpend(supabase, userId, month, spend.ownCents, result.spent);
@@ -153,9 +153,12 @@ export async function POST(request: Request) {
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Could not record the coach cost." }, 500);
   }
-  if (!insight || !insightIsComplete(insight)) {
+
+  const parsed = parseCoach(result.content);
+  if (!parsed || !insightIsComplete(parsed)) {
     return json({ error: "The coach reply was unreadable. Try the button again.", monthCents }, 502);
   }
+  const insight = { ...parsed, personal: true as const };
 
   const { error: saveError } = await supabase.from("weekly_insights").upsert(
     { user_id: userId, week_start: weekStart, tips: insight },

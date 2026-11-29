@@ -84,7 +84,7 @@ export default function DailyQuote({
   }
 
   const frame = embedded
-    ? "px-2 py-8 text-center"
+    ? "mt-4 rounded-2xl bg-[#fffdf8] px-6 py-8 text-center ring-1 ring-[#eadfce] dark:bg-[#221e1a] dark:ring-[#3a322b]"
     : "-mx-4 bg-[#fbf7f0] px-8 py-10 text-center text-[#241c16] dark:bg-[#141210] dark:text-[#f4ecdf]";
 
   return (

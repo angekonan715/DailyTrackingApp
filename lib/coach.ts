@@ -39,6 +39,8 @@ export interface CoachInsight {
   summary: string;
   recommendations: string[];
   tips: string[];
+  /** True only for coaching written from this person's logged activity. */
+  personal: boolean;
 }
 
 function cleanLines(value: unknown, limit: number, max: number): string[] {
@@ -70,10 +72,10 @@ export function parseCoach(content: string): CoachInsight | null {
 export function readStoredInsight(value: unknown): CoachInsight | null {
   if (Array.isArray(value)) {
     const tips = cleanLines(value, 3, 180);
-    return tips.length === 3 ? { summary: "", recommendations: [], tips } : null;
+    return tips.length === 3 ? { summary: "", recommendations: [], tips, personal: false } : null;
   }
   if (!value || typeof value !== "object") return null;
-  const record = value as { summary?: unknown; recommendations?: unknown; tips?: unknown };
+  const record = value as { summary?: unknown; recommendations?: unknown; tips?: unknown; personal?: unknown };
   const tips = cleanLines(record.tips, 3, 180);
   if (tips.length !== 3) return null;
   const summary = typeof record.summary === "string" ? record.summary.trim().slice(0, 400) : "";
@@ -81,11 +83,17 @@ export function readStoredInsight(value: unknown): CoachInsight | null {
     summary,
     recommendations: cleanLines(record.recommendations, 3, 200),
     tips,
+    personal: record.personal === true,
   };
 }
 
 export function insightIsComplete(insight: CoachInsight): boolean {
   return insight.summary.length > 0 && insight.recommendations.length === 3 && insight.tips.length === 3;
+}
+
+/** A saved week counts only when the coaching was written from this person's log. */
+export function insightIsPersonal(insight: CoachInsight): boolean {
+  return insight.personal && insightIsComplete(insight);
 }
 
 export function parseQuote(content: string): { quote: string; author: string } | null {
@@ -127,6 +135,8 @@ export interface WeekBriefInput {
   readingStreak: number;
   books: { title: string; pagesLeft: number }[];
   hobbies: string[];
+  openTasks: string[];
+  workoutTypes: string[];
 }
 
 export function buildWeekBrief(input: WeekBriefInput): string {
@@ -146,6 +156,8 @@ export function buildWeekBrief(input: WeekBriefInput): string {
     `Steps: ${steps}.`,
     `Reading: ${input.pagesRead} pages on ${input.readingDays} days. Reading streak: ${input.readingStreak} days.`,
     `Books in progress: ${bookLine}`,
+    input.openTasks.length > 0 ? `Still open this week: ${input.openTasks.slice(0, 8).join("; ")}.` : "No open to-dos left this week.",
+    input.workoutTypes.length > 0 ? `Workout types this week: ${input.workoutTypes.join(", ")}.` : "No workouts logged this week.",
     input.hobbies.length > 0 ? `Hobbies: ${input.hobbies.slice(0, 12).join(", ")}.` : "",
   ]
     .filter(Boolean)

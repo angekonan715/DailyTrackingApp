@@ -153,20 +153,19 @@ function SummaryScreen() {
         <h1 className="mt-2 text-4xl font-normal tracking-tight">Summary</h1>
       </header>
       {todayKey ? <DailyQuote today={todayKey} quiet embedded /> : null}
-      {todayKey ? <WeeklyInsight today={todayKey} /> : null}
       {error ? (
-        <p role="alert" className="border-t border-[#e6d9c8] py-4 text-sm text-red-700 dark:border-[#3a322b] dark:text-red-300">
+        <p role="alert" className={`${panel} mt-4 text-sm text-red-700 dark:text-red-300`}>
           {error}
         </p>
       ) : null}
       {loading ? (
-        <div className="space-y-4 border-t border-[#e6d9c8] py-6 dark:border-[#3a322b]">
-          <div className="h-4 w-24 animate-pulse bg-[#e6d9c8] dark:bg-[#3a322b]" />
-          <div className="h-4 animate-pulse bg-[#efe6d8] dark:bg-[#2a241e]" />
-          <div className="h-4 w-2/3 animate-pulse bg-[#efe6d8] dark:bg-[#2a241e]" />
+        <div className="mt-4 space-y-3">
+          <div className={`${panel} h-24 animate-pulse`} />
+          <div className={`${panel} h-24 animate-pulse`} />
+          <div className={`${panel} h-24 animate-pulse`} />
         </div>
       ) : data && thisWeek && lastWeek && todayDate ? (
-        <div>
+        <div className="mt-2 space-y-3">
           <section className={section}>
             <h2 className={heading}>Today</h2>
             {todayTasks.length === 0 ? (
@@ -253,10 +252,11 @@ function SummaryScreen() {
           </section>
         </div>
       ) : null}
-      <div className="mt-8 border-t border-[#e6d9c8] pt-6 font-sans dark:border-[#3a322b]">
+      <div className="mt-6 space-y-3 font-sans">
         <GoalBoard metrics={ALL_GOAL_METRICS} charts />
         {todayKey ? <FamilyBoard todayKey={todayKey} /> : null}
       </div>
+      {todayKey ? <WeeklyInsight today={todayKey} /> : null}
     </div>
   );
 }
@@ -265,7 +265,9 @@ const pageType = {
   fontFamily: '"Iowan Old Style", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif',
 } as const;
 
-const section = "border-t border-[#e6d9c8] py-6 dark:border-[#3a322b]";
+const panel =
+  "rounded-2xl bg-[#fffdf8] px-5 py-5 ring-1 ring-[#eadfce] dark:bg-[#221e1a] dark:ring-[#3a322b]";
+const section = panel;
 const heading = "text-xl font-normal";
 const body = "mt-2 text-base leading-7";
 
