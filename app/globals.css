@@ -57,6 +57,7 @@ body {
   list-style: decimal;
   padding-left: 1.5rem;
 }
-.note-paper li {
-  margin: 0.2rem 0;
+.note-paper u {
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
 }

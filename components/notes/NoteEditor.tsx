@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { explainNotesError } from "@/lib/notes";
 import { moveNoteToTrash } from "@/lib/note-trash";
@@ -34,13 +34,20 @@ export default function NoteEditor({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const paper = useRef<HTMLDivElement | null>(null);
+  const bar = useRef<HTMLDivElement | null>(null);
   const highlight = useRef<TextSpan | null>(null);
-  const caret = useRef<TextSpan | null>(null);
-  const pointerOnPaper = useRef(false);
+  const pressRef = useRef<(tool: NoteTool) => void>(() => {});
   const ready = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ title: "", body: "" });
-  const [marks, setMarks] = useState({ bold: false, italic: false, heading: false, bullets: false, numbers: false });
+  const [marks, setMarks] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    heading: false,
+    bullets: false,
+    numbers: false,
+  });
   const installVisible = useInstallVisible();
   const [home, setHome] = useState(folderId ?? "");
 
@@ -85,30 +92,59 @@ export default function NoteEditor({
     };
   }, [noteId]);
 
+  useLayoutEffect(() => {
+    const page = paper.current;
+    const saved = latest.current.body;
+    if (!page || !visibleText(saved)) return;
+    if (!page.textContent?.trim()) page.innerHTML = saved;
+  });
+
   useEffect(() => {
-    function sync() {
+    function remember() {
       const page = paper.current;
       if (!page) return;
       const span = selectionSpan(page);
-      if (!span) return;
-      if (span.start !== span.end) highlight.current = span;
-      else if (pointerOnPaper.current) {
-        highlight.current = null;
-        caret.current = span;
-      } else caret.current = span;
+      if (span && span.start !== span.end) highlight.current = span;
       const selection = document.getSelection();
       const node = selection?.anchorNode;
       const start = node instanceof HTMLElement ? node : node?.parentElement;
+      if (!start || !page.contains(start)) return;
       setMarks({
-        bold: Boolean(start?.closest("strong, b")),
-        italic: Boolean(start?.closest("em, i")),
-        heading: Boolean(start?.closest("h2")),
-        bullets: Boolean(start?.closest("ul")),
-        numbers: Boolean(start?.closest("ol")),
+        bold: Boolean(start.closest("strong, b")),
+        italic: Boolean(start.closest("em, i")),
+        underline: Boolean(start.closest("u")),
+        heading: Boolean(start.closest("h2")),
+        bullets: Boolean(start.closest("ul")),
+        numbers: Boolean(start.closest("ol")),
       });
     }
-    document.addEventListener("selectionchange", sync);
-    return () => document.removeEventListener("selectionchange", sync);
+    document.addEventListener("selectionchange", remember);
+    return () => document.removeEventListener("selectionchange", remember);
+  }, []);
+
+  useEffect(() => {
+    const tools = bar.current;
+    if (!tools) return;
+    const down = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest("button[data-tool]");
+      if (!(button instanceof HTMLButtonElement) || !tools.contains(button)) return;
+      event.preventDefault();
+      const tool = button.dataset.tool;
+      if (
+        tool === "bold" ||
+        tool === "italic" ||
+        tool === "underline" ||
+        tool === "heading" ||
+        tool === "bullets" ||
+        tool === "numbers"
+      ) {
+        pressRef.current(tool);
+      }
+    };
+    tools.addEventListener("pointerdown", down);
+    return () => tools.removeEventListener("pointerdown", down);
   }, []);
 
   function capture() {
@@ -121,13 +157,13 @@ export default function NoteEditor({
     const page = paper.current;
     if (!page) return;
     const live = selectionSpan(page);
-    const span = live && live.start !== live.end ? live : (highlight.current ?? live ?? caret.current);
+    const span = live && live.start !== live.end ? live : highlight.current;
+    if (!span || span.start === span.end) return;
     applyNoteTool(page, tool, span);
-    const next = selectionSpan(page);
-    if (next && next.start !== next.end) highlight.current = next;
-    else highlight.current = null;
+    highlight.current = span;
     capture();
   }
+  pressRef.current = pressTool;
 
   function schedule(nextTitle: string, nextBody: string) {
     latest.current = { title: nextTitle, body: nextBody };
@@ -222,17 +258,13 @@ export default function NoteEditor({
             aria-label="Note"
             contentEditable
             suppressContentEditableWarning
-            onPointerDown={() => {
-              pointerOnPaper.current = true;
-            }}
             onPointerUp={() => {
-              pointerOnPaper.current = false;
+              const page = paper.current;
+              const span = page ? selectionSpan(page) : null;
+              if (span && span.start !== span.end) highlight.current = span;
             }}
             onInput={() => {
               highlight.current = null;
-              const page = paper.current;
-              const span = page ? selectionSpan(page) : null;
-              if (span) caret.current = span;
               capture();
             }}
             className="note-paper min-h-[58vh] w-full text-lg leading-8 outline-none"
@@ -243,21 +275,27 @@ export default function NoteEditor({
         className="pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-xl px-4"
         style={{ bottom: `calc(${installVisible ? "16rem" : "5.25rem"} + env(safe-area-inset-bottom))` }}
       >
-        <div className="pointer-events-auto mr-16 flex w-full items-stretch rounded-2xl border border-slate-200 bg-white/95 p-1 shadow-[0_10px_30px_rgba(15,23,42,0.18)] backdrop-blur">
-          <ToolButton label="Heading" pressed={marks.heading} onPress={() => pressTool("heading")}>
-            <HeadingIcon />
+        <div
+          ref={bar}
+          className="pointer-events-auto mr-16 flex w-full select-none items-stretch rounded-md border border-[#d0d0d0] bg-white p-0.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)]"
+        >
+          <ToolButton tool="bold" label="Bold" pressed={marks.bold} className="font-bold">
+            B
           </ToolButton>
-          <ToolButton label="Bold" pressed={marks.bold} onPress={() => pressTool("bold")}>
-            <BoldIcon />
+          <ToolButton tool="italic" label="Italic" pressed={marks.italic} className="italic">
+            I
           </ToolButton>
-          <ToolButton label="Italic" pressed={marks.italic} onPress={() => pressTool("italic")}>
-            <ItalicIcon />
+          <ToolButton tool="underline" label="Underline" pressed={marks.underline} className="underline">
+            U
           </ToolButton>
-          <span className="mx-1 my-2 w-px bg-slate-200" aria-hidden />
-          <ToolButton label="Bullet list" pressed={marks.bullets} onPress={() => pressTool("bullets")}>
+          <ToolButton tool="heading" label="Heading" pressed={marks.heading}>
+            H
+          </ToolButton>
+          <span className="mx-0.5 my-1.5 w-px bg-[#d0d0d0]" aria-hidden />
+          <ToolButton tool="bullets" label="Bullet list" pressed={marks.bullets}>
             <BulletIcon />
           </ToolButton>
-          <ToolButton label="Numbered list" pressed={marks.numbers} onPress={() => pressTool("numbers")}>
+          <ToolButton tool="numbers" label="Numbered list" pressed={marks.numbers}>
             <NumberIcon />
           </ToolButton>
         </div>
@@ -301,57 +339,31 @@ export default function NoteEditor({
 }
 
 function ToolButton({
+  tool,
   label,
   pressed,
-  onPress,
+  className = "",
   children,
 }: {
+  tool: NoteTool;
   label: string;
   pressed: boolean;
-  onPress: () => void;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
+      data-tool={tool}
       aria-label={label}
       aria-pressed={pressed}
       tabIndex={-1}
-      onMouseDown={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        onPress();
-      }}
-      className={`flex h-12 flex-1 items-center justify-center rounded-xl ${
-        pressed ? "bg-slate-900 text-white" : "text-slate-700"
+      className={`flex h-11 flex-1 items-center justify-center rounded-sm text-lg text-[#202124] ${className} ${
+        pressed ? "bg-[#c5d4ea] text-[#174ea6]" : "hover:bg-[#f3f2f1]"
       }`}
     >
       {children}
     </button>
-  );
-}
-
-function HeadingIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M6 5v14M18 5v14M6 12h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function BoldIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M7 5h6.5a3.5 3.5 0 0 1 0 7H7V5Zm0 7h7.5a3.5 3.5 0 0 1 0 7H7v-7Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function ItalicIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M14 5h5M5 19h5M15 5 9 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
   );
 }
 
