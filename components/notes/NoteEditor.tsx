@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { explainNotesError } from "@/lib/notes";
 import { moveNoteToTrash } from "@/lib/note-trash";
-import { useInstallVisible } from "@/components/InstallPrompt";
-import { applyNoteTool, selectionSpan, type NoteTool, type TextSpan } from "@/lib/note-format";
+import { HIGHLIGHT_COLORS, applyNoteTool, selectionSpan, type HighlightColor, type NoteTool, type TextSpan } from "@/lib/note-format";
 
 interface FolderChoice {
   id: string;
@@ -34,21 +33,14 @@ export default function NoteEditor({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const paper = useRef<HTMLDivElement | null>(null);
-  const bar = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const highlight = useRef<TextSpan | null>(null);
-  const pressRef = useRef<(tool: NoteTool) => void>(() => {});
+  const holdingMenu = useRef(false);
+  const hideTimer = useRef(0);
   const ready = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ title: "", body: "" });
-  const [marks, setMarks] = useState({
-    bold: false,
-    italic: false,
-    underline: false,
-    heading: false,
-    bullets: false,
-    numbers: false,
-  });
-  const installVisible = useInstallVisible();
+  const [menu, setMenu] = useState<{ top: number; left: number; width: number } | null>(null);
   const [home, setHome] = useState(folderId ?? "");
 
   useEffect(() => {
@@ -99,52 +91,44 @@ export default function NoteEditor({
     if (!page.textContent?.trim()) page.innerHTML = saved;
   });
 
+  function placeMenu() {
+    const selection = document.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    const width = Math.min(304, window.innerWidth - 16);
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    const height = 108;
+    let top = rect.top - height - 10;
+    if (top < 8) top = Math.min(window.innerHeight - height - 8, rect.bottom + 10);
+    setMenu({ top, left, width });
+  }
+
   useEffect(() => {
     function remember() {
       const page = paper.current;
       if (!page) return;
       const span = selectionSpan(page);
-      if (span && span.start !== span.end) highlight.current = span;
-      const selection = document.getSelection();
-      const node = selection?.anchorNode;
-      const start = node instanceof HTMLElement ? node : node?.parentElement;
-      if (!start || !page.contains(start)) return;
-      setMarks({
-        bold: Boolean(start.closest("strong, b")),
-        italic: Boolean(start.closest("em, i")),
-        underline: Boolean(start.closest("u")),
-        heading: Boolean(start.closest("h2")),
-        bullets: Boolean(start.closest("ul")),
-        numbers: Boolean(start.closest("ol")),
-      });
+      if (span && span.start !== span.end) {
+        window.clearTimeout(hideTimer.current);
+        highlight.current = span;
+        placeMenu();
+        return;
+      }
+      if (holdingMenu.current) return;
+      window.clearTimeout(hideTimer.current);
+      hideTimer.current = window.setTimeout(() => {
+        if (!holdingMenu.current) setMenu(null);
+      }, 400);
     }
     document.addEventListener("selectionchange", remember);
-    return () => document.removeEventListener("selectionchange", remember);
-  }, []);
-
-  useEffect(() => {
-    const tools = bar.current;
-    if (!tools) return;
-    const down = (event: Event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const button = target.closest("button[data-tool]");
-      if (!(button instanceof HTMLButtonElement) || !tools.contains(button)) return;
-      event.preventDefault();
-      const tool = button.dataset.tool;
-      if (
-        tool === "bold" ||
-        tool === "italic" ||
-        tool === "underline" ||
-        tool === "heading" ||
-        tool === "bullets" ||
-        tool === "numbers"
-      ) {
-        pressRef.current(tool);
-      }
+    window.addEventListener("resize", remember);
+    return () => {
+      document.removeEventListener("selectionchange", remember);
+      window.removeEventListener("resize", remember);
+      window.clearTimeout(hideTimer.current);
     };
-    tools.addEventListener("pointerdown", down);
-    return () => tools.removeEventListener("pointerdown", down);
   }, []);
 
   function capture() {
@@ -153,17 +137,18 @@ export default function NoteEditor({
     if (ready.current) schedule(latest.current.title, html);
   }
 
-  function pressTool(tool: NoteTool) {
+  function pressTool(tool: NoteTool, color = "") {
     const page = paper.current;
     if (!page) return;
-    const live = selectionSpan(page);
-    const span = live && live.start !== live.end ? live : highlight.current;
+    const span = highlight.current;
     if (!span || span.start === span.end) return;
-    applyNoteTool(page, tool, span);
+    holdingMenu.current = true;
+    applyNoteTool(page, tool, span, color);
     highlight.current = span;
     capture();
+    placeMenu();
+    holdingMenu.current = false;
   }
-  pressRef.current = pressTool;
 
   function schedule(nextTitle: string, nextBody: string) {
     latest.current = { title: nextTitle, body: nextBody };
@@ -271,35 +256,60 @@ export default function NoteEditor({
           />
         </div>
       </section>
-      <div
-        className="pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-xl px-4"
-        style={{ bottom: `calc(${installVisible ? "16rem" : "5.25rem"} + env(safe-area-inset-bottom))` }}
-      >
+      {menu ? (
         <div
-          ref={bar}
-          className="pointer-events-auto mr-16 flex w-full select-none items-stretch rounded-md border border-[#d0d0d0] bg-white p-0.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)]"
+          ref={menuRef}
+          role="toolbar"
+          aria-label="Selection"
+          className="fixed z-50 select-none rounded-2xl border border-[#e4d3bf] bg-[#fffdf8] px-2 py-2 text-[#241c16] shadow-[0_10px_30px_rgba(60,40,20,0.18)]"
+          style={{ top: menu.top, left: menu.left, width: menu.width }}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            holdingMenu.current = true;
+            window.clearTimeout(hideTimer.current);
+          }}
+          onPointerUp={() => {
+            holdingMenu.current = false;
+          }}
         >
-          <ToolButton tool="bold" label="Bold" pressed={marks.bold} className="font-bold">
-            B
-          </ToolButton>
-          <ToolButton tool="italic" label="Italic" pressed={marks.italic} className="italic">
-            I
-          </ToolButton>
-          <ToolButton tool="underline" label="Underline" pressed={marks.underline} className="underline">
-            U
-          </ToolButton>
-          <ToolButton tool="heading" label="Heading" pressed={marks.heading}>
-            H
-          </ToolButton>
-          <span className="mx-0.5 my-1.5 w-px bg-[#d0d0d0]" aria-hidden />
-          <ToolButton tool="bullets" label="Bullet list" pressed={marks.bullets}>
-            <BulletIcon />
-          </ToolButton>
-          <ToolButton tool="numbers" label="Numbered list" pressed={marks.numbers}>
-            <NumberIcon />
-          </ToolButton>
+          <div className="flex items-center justify-between gap-1">
+            {HIGHLIGHT_COLORS.map((color) => (
+              <ColorButton key={color} color={color} onPick={() => pressTool("mark", color)} />
+            ))}
+            <button
+              type="button"
+              aria-label="Remove highlight"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d8c8b4] text-sm"
+              onPointerDown={(event) => {
+                event.preventDefault();
+                pressTool("mark", "");
+              }}
+            >
+              ×
+            </button>
+          </div>
+          <div className="mt-1 flex items-center gap-1 border-t border-[#eadfce] pt-1">
+            <StyleButton label="Bold" className="font-bold" onPick={() => pressTool("bold")}>
+              B
+            </StyleButton>
+            <StyleButton label="Italic" className="italic" onPick={() => pressTool("italic")}>
+              I
+            </StyleButton>
+            <StyleButton label="Underline" className="underline" onPick={() => pressTool("underline")}>
+              U
+            </StyleButton>
+            <StyleButton label="Heading" onPick={() => pressTool("heading")}>
+              H
+            </StyleButton>
+            <StyleButton label="Bullet list" onPick={() => pressTool("bullets")}>
+              <BulletIcon />
+            </StyleButton>
+            <StyleButton label="Numbered list" onPick={() => pressTool("numbers")}>
+              <NumberIcon />
+            </StyleButton>
+          </div>
         </div>
-      </div>
+      ) : null}
       {folders ? (
         <label className="mt-4 block text-sm font-medium">
           Folder
@@ -338,29 +348,49 @@ export default function NoteEditor({
   );
 }
 
-function ToolButton({
-  tool,
+const swatch: Record<HighlightColor, string> = {
+  yellow: "#ffe56b",
+  green: "#b7ebc6",
+  blue: "#b9dcff",
+  pink: "#ffc6d9",
+  orange: "#ffd7a8",
+};
+
+function ColorButton({ color, onPick }: { color: HighlightColor; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`${color} highlight`}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        onPick();
+      }}
+      className="h-9 w-9 rounded-full border border-black/10"
+      style={{ background: swatch[color] }}
+    />
+  );
+}
+
+function StyleButton({
   label,
-  pressed,
   className = "",
+  onPick,
   children,
 }: {
-  tool: NoteTool;
   label: string;
-  pressed: boolean;
   className?: string;
+  onPick: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
-      data-tool={tool}
       aria-label={label}
-      aria-pressed={pressed}
-      tabIndex={-1}
-      className={`flex h-11 flex-1 items-center justify-center rounded-sm text-lg text-[#202124] ${className} ${
-        pressed ? "bg-[#c5d4ea] text-[#174ea6]" : "hover:bg-[#f3f2f1]"
-      }`}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        onPick();
+      }}
+      className={`flex h-10 flex-1 items-center justify-center rounded-lg text-base ${className}`}
     >
       {children}
     </button>
@@ -399,7 +429,7 @@ function plainToHtml(text: string): string {
     .join("");
 }
 
-const ALLOWED = new Set(["P", "BR", "STRONG", "EM", "U", "H2", "UL", "OL", "LI"]);
+const ALLOWED = new Set(["P", "BR", "STRONG", "EM", "U", "H2", "UL", "OL", "LI", "MARK"]);
 
 function sanitizeNoteHtml(html: string): string {
   if (!html.trim() || typeof DOMParser === "undefined") return "";
@@ -418,6 +448,11 @@ function cleanNode(node: Node): string {
   if (tag === "H1" || tag === "H3" || tag === "H4") tag = "H2";
   if (tag === "BR") return "<br>";
   const inner = [...el.childNodes].map(cleanNode).join("");
+  if (tag === "MARK") {
+    const color = el.getAttribute("data-color") ?? "";
+    if (!(HIGHLIGHT_COLORS as readonly string[]).includes(color)) return inner;
+    return `<mark data-color="${color}">${inner}</mark>`;
+  }
   if (!ALLOWED.has(tag)) return inner;
   if ((tag === "P" || tag === "H2" || tag === "LI") && inner.replace(/<br>/g, "").trim() === "") return "";
   return `<${tag.toLowerCase()}>${inner}</${tag.toLowerCase()}>`;

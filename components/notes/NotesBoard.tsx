@@ -65,6 +65,7 @@ function NotesScreen() {
   const [rename, setRename] = useState("");
   const [confirmFolder, setConfirmFolder] = useState<string | null>(null);
   const [confirmNote, setConfirmNote] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [confirmGone, setConfirmGone] = useState<string | null>(null);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [showTrash, setShowTrash] = useState(false);
@@ -160,6 +161,23 @@ function NotesScreen() {
     await reload();
   }
 
+  async function placeNote(id: string, nextFolder: string) {
+    setBusy(true);
+    setError(null);
+    const folder = nextFolder || null;
+    const { error: moveError } = await createClient()
+      .from("notes")
+      .update({ folder_id: folder, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    setBusy(false);
+    if (moveError) {
+      setError(explainNotesError(moveError.message));
+      return;
+    }
+    setMovingId(null);
+    setNotes((current) => current.map((note) => (note.id === id ? { ...note, folder_id: folder } : note)));
+  }
+
   async function removeNote(id: string) {
     setBusy(true);
     const deleteError = await moveNoteToTrash(id);
@@ -212,7 +230,7 @@ function NotesScreen() {
   const binFolders = trashedFolders(folders);
   const binNotes = trashedNotes(notes, folders);
   const here = keptFolders.filter((folder) => folder.parent_id === folderId);
-  const files = keptNotes.filter((note) => note.folder_id === folderId);
+  const files = keptNotes.filter((note) => note.folder_id === folderId && !(folderId == null && note.book_id));
   const bookNotes = folderId ? [] : keptNotes.filter((note) => note.book_id && !note.folder_id);
   const crumbs: { id: string | null; name: string }[] = [{ id: null, name: "Notes" }];
   if (folderId) {
@@ -444,53 +462,128 @@ function NotesScreen() {
             </article>
           ))}
           {files.map((note) => (
-            <article key={note.id} className="rounded-2xl bg-card p-4">
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setOpenId(note.id)} className="min-h-12 min-w-0 flex-1 text-left">
-                  <span className="block font-semibold">{noteTitle(note.title)}</span>
-                  <span className="mt-1 block text-sm text-muted">{relativeDayLabel(note.updated_at.slice(0, 10))}</span>
-                </button>
-                {confirmNote === note.id ? (
-                  <button type="button" disabled={busy} onClick={() => void removeNote(note.id)} className="min-h-12 px-2 text-sm font-medium text-red-600 dark:text-red-400">
-                    Trash
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => setConfirmNote(note.id)} className="min-h-12 px-2 text-sm text-muted">
-                    Delete
-                  </button>
-                )}
-              </div>
-            </article>
+            <NoteFile
+              key={note.id}
+              title={noteTitle(note.title)}
+              subtitle={relativeDayLabel(note.updated_at.slice(0, 10))}
+              folderId={note.folder_id}
+              choices={choices}
+              moving={movingId === note.id}
+              confirming={confirmNote === note.id}
+              busy={busy}
+              onOpen={() => setOpenId(note.id)}
+              onMoveStart={() => {
+                setMovingId(note.id);
+                setConfirmNote(null);
+              }}
+              onMove={(folder) => void placeNote(note.id, folder)}
+              onAskDelete={() => {
+                setConfirmNote(note.id);
+                setMovingId(null);
+              }}
+              onDelete={() => void removeNote(note.id)}
+            />
           ))}
           {bookNotes.length > 0 ? (
             <section className="space-y-3 pt-3">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">From books</h2>
               {bookNotes.map((note) => (
-                <article key={note.id} className="rounded-2xl bg-card p-4">
-                  <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => setOpenId(note.id)} className="min-h-12 min-w-0 flex-1 text-left">
-                      <span className="block font-semibold">{noteTitle(note.title)}</span>
-                      <span className="mt-1 block text-sm text-muted">
-                        {books.get(note.book_id ?? "") ?? "Book"} · {relativeDayLabel(note.updated_at.slice(0, 10))}
-                      </span>
-                    </button>
-                    {confirmNote === note.id ? (
-                      <button type="button" disabled={busy} onClick={() => void removeNote(note.id)} className="min-h-12 px-2 text-sm font-medium text-red-600 dark:text-red-400">
-                        Trash
-                      </button>
-                    ) : (
-                      <button type="button" onClick={() => setConfirmNote(note.id)} className="min-h-12 px-2 text-sm text-muted">
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </article>
+                <NoteFile
+                  key={note.id}
+                  title={noteTitle(note.title)}
+                  subtitle={`${books.get(note.book_id ?? "") ?? "Book"} · ${relativeDayLabel(note.updated_at.slice(0, 10))}`}
+                  folderId={note.folder_id}
+                  choices={choices}
+                  moving={movingId === note.id}
+                  confirming={confirmNote === note.id}
+                  busy={busy}
+                  onOpen={() => setOpenId(note.id)}
+                  onMoveStart={() => {
+                    setMovingId(note.id);
+                    setConfirmNote(null);
+                  }}
+                  onMove={(folder) => void placeNote(note.id, folder)}
+                  onAskDelete={() => {
+                    setConfirmNote(note.id);
+                    setMovingId(null);
+                  }}
+                  onDelete={() => void removeNote(note.id)}
+                />
               ))}
             </section>
           ) : null}
         </div>
       )}
     </>
+  );
+}
+
+function NoteFile({
+  title,
+  subtitle,
+  folderId,
+  choices,
+  moving,
+  confirming,
+  busy,
+  onOpen,
+  onMoveStart,
+  onMove,
+  onAskDelete,
+  onDelete,
+}: {
+  title: string;
+  subtitle: string;
+  folderId: string | null;
+  choices: { id: string; label: string }[];
+  moving: boolean;
+  confirming: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  onMoveStart: () => void;
+  onMove: (folderId: string) => void;
+  onAskDelete: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <article className="rounded-2xl bg-card p-4">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onOpen} className="min-h-12 min-w-0 flex-1 text-left">
+          <span className="block font-semibold">{title}</span>
+          <span className="mt-1 block text-sm text-muted">{subtitle}</span>
+        </button>
+        <button type="button" onClick={onMoveStart} className="min-h-12 px-2 text-sm font-medium text-accent">
+          Move
+        </button>
+        {confirming ? (
+          <button type="button" disabled={busy} onClick={onDelete} className="min-h-12 px-2 text-sm font-medium text-red-600 dark:text-red-400">
+            Trash
+          </button>
+        ) : (
+          <button type="button" onClick={onAskDelete} className="min-h-12 px-2 text-sm text-muted">
+            Delete
+          </button>
+        )}
+      </div>
+      {moving ? (
+        <label className="mt-3 block text-sm font-medium">
+          Folder
+          <select
+            value={folderId ?? ""}
+            disabled={busy}
+            onChange={(event) => onMove(event.target.value)}
+            className="mt-1 min-h-12 w-full rounded-xl bg-background px-4 text-base outline-none focus:ring-2 focus:ring-accent"
+          >
+            <option value="">Notes</option>
+            {choices.map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {folder.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </article>
   );
 }
 

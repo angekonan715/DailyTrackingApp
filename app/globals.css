@@ -61,3 +61,12 @@ body {
   text-decoration: underline;
   text-underline-offset: 0.12em;
 }
+.note-paper mark {
+  color: inherit;
+  border-radius: 0.15em;
+}
+.note-paper mark[data-color="yellow"] { background: #ffe56b; }
+.note-paper mark[data-color="green"] { background: #b7ebc6; }
+.note-paper mark[data-color="blue"] { background: #b9dcff; }
+.note-paper mark[data-color="pink"] { background: #ffc6d9; }
+.note-paper mark[data-color="orange"] { background: #ffd7a8; }

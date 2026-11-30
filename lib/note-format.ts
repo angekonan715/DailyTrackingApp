@@ -3,12 +3,16 @@ export interface TextSpan {
   end: number;
 }
 
-export type NoteTool = "bold" | "italic" | "underline" | "heading" | "bullets" | "numbers";
+export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink", "orange"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export type NoteTool = "bold" | "italic" | "underline" | "heading" | "bullets" | "numbers" | "mark";
 
 interface Marks {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  highlight: string;
 }
 
 interface Piece extends Marks {
@@ -21,7 +25,7 @@ interface Block {
   pieces: Piece[];
 }
 
-const plain: Marks = { bold: false, italic: false, underline: false };
+const plain: Marks = { bold: false, italic: false, underline: false, highlight: "" };
 
 export function selectionSpan(root: HTMLElement): TextSpan | null {
   const selection = document.getSelection();
@@ -52,21 +56,19 @@ export function selectSpan(root: HTMLElement, span: TextSpan): boolean {
  * Format the saved words directly. The live highlight can already be gone,
  * which is what happens on a phone when the toolbar is tapped.
  */
-export function applyNoteTool(root: HTMLElement, tool: NoteTool, highlight: TextSpan | null): void {
+export function applyNoteTool(root: HTMLElement, tool: NoteTool, saved: TextSpan | null, color = ""): void {
   const live = selectionSpan(root);
-  const span = live && live.start !== live.end ? live : highlight && highlight.start !== highlight.end ? highlight : (live ?? highlight);
+  const span = live && live.start !== live.end ? live : saved && saved.start !== saved.end ? saved : (live ?? saved);
   const blocks = readBlocks(root);
   if (!span || span.start === span.end) return;
-  if (tool === "bold" || tool === "italic" || tool === "underline") toggleInline(blocks, span, tool);
+  if (tool === "mark") paint(blocks, span, color);
+  else if (tool === "bold" || tool === "italic" || tool === "underline") toggleInline(blocks, span, tool);
   else applyBlock(blocks, span, tool);
   root.innerHTML = renderBlocks(blocks);
   selectSpan(root, span);
 }
 
-function toggleInline(blocks: Block[], span: TextSpan, tool: "bold" | "italic" | "underline") {
-  const hits = slices(blocks, span);
-  if (hits.length === 0) return;
-  const turnOff = hits.every((hit) => hit.piece[tool]);
+function mapSpan(blocks: Block[], span: TextSpan, edit: (piece: Piece) => Marks) {
   let cursor = 0;
   for (const block of blocks) {
     const nextPieces: Piece[] = [];
@@ -76,7 +78,13 @@ function toggleInline(blocks: Block[], span: TextSpan, tool: "bold" | "italic" |
       const cutEnd = Math.min(span.end, next);
       const push = (text: string, marks: Marks) => {
         if (!text) return;
-        const made: Piece = { text, bold: marks.bold, italic: marks.italic, underline: marks.underline };
+        const made: Piece = {
+          text,
+          bold: marks.bold,
+          italic: marks.italic,
+          underline: marks.underline,
+          highlight: marks.highlight,
+        };
         const prev = nextPieces[nextPieces.length - 1];
         if (prev && sameMarks(prev, made)) prev.text += text;
         else nextPieces.push(made);
@@ -85,13 +93,27 @@ function toggleInline(blocks: Block[], span: TextSpan, tool: "bold" | "italic" |
         const localStart = cutStart - cursor;
         const localEnd = cutEnd - cursor;
         push(piece.text.slice(0, localStart), piece);
-        push(piece.text.slice(localStart, localEnd), { ...marksOf(piece), [tool]: !turnOff });
+        push(piece.text.slice(localStart, localEnd), edit(piece));
         push(piece.text.slice(localEnd), piece);
       } else push(piece.text, piece);
       cursor = next;
     }
     block.pieces = nextPieces.length > 0 ? nextPieces : [{ text: "", ...plain }];
   }
+}
+
+function toggleInline(blocks: Block[], span: TextSpan, tool: "bold" | "italic" | "underline") {
+  const hits = slices(blocks, span);
+  if (hits.length === 0) return;
+  const turnOff = hits.every((hit) => hit.piece[tool]);
+  mapSpan(blocks, span, (piece) => ({ ...marksOf(piece), [tool]: !turnOff }));
+}
+
+function paint(blocks: Block[], span: TextSpan, color: string) {
+  const hits = slices(blocks, span);
+  if (hits.length === 0) return;
+  const turnOff = color !== "" && hits.every((hit) => hit.piece.highlight === color);
+  mapSpan(blocks, span, (piece) => ({ ...marksOf(piece), highlight: turnOff ? "" : color }));
 }
 
 function applyBlock(blocks: Block[], span: TextSpan, tool: "heading" | "bullets" | "numbers") {
@@ -142,11 +164,16 @@ function textLength(block: Block): number {
 }
 
 function marksOf(piece: Piece): Marks {
-  return { bold: piece.bold, italic: piece.italic, underline: piece.underline };
+  return { bold: piece.bold, italic: piece.italic, underline: piece.underline, highlight: piece.highlight };
 }
 
 function sameMarks(left: Marks, right: Marks): boolean {
-  return left.bold === right.bold && left.italic === right.italic && left.underline === right.underline;
+  return (
+    left.bold === right.bold &&
+    left.italic === right.italic &&
+    left.underline === right.underline &&
+    left.highlight === right.highlight
+  );
 }
 
 function readBlocks(root: HTMLElement): Block[] {
@@ -205,6 +232,10 @@ function pushInline(block: Block, node: Node, marks: Marks) {
   if (node.tagName === "STRONG" || node.tagName === "B") next.bold = true;
   if (node.tagName === "EM" || node.tagName === "I") next.italic = true;
   if (node.tagName === "U") next.underline = true;
+  if (node.tagName === "MARK") {
+    const color = node.getAttribute("data-color") ?? "";
+    if ((HIGHLIGHT_COLORS as readonly string[]).includes(color)) next.highlight = color;
+  }
   for (const child of node.childNodes) pushInline(block, child, next);
 }
 
@@ -240,6 +271,9 @@ function renderPiece(piece: Piece): string {
   if (piece.underline) html = `<u>${html}</u>`;
   if (piece.italic) html = `<em>${html}</em>`;
   if (piece.bold) html = `<strong>${html}</strong>`;
+  if ((HIGHLIGHT_COLORS as readonly string[]).includes(piece.highlight)) {
+    html = `<mark data-color="${piece.highlight}">${html}</mark>`;
+  }
   return html;
 }
 
