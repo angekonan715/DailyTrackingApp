@@ -8,6 +8,7 @@ const tabs = [
   { href: "/workouts", label: "Move", icon: MoveIcon },
   { href: "/books", label: "Read", icon: ReadIcon },
   { href: "/notes", label: "Notes", icon: NotesIcon },
+  { href: "/summary", label: "Summary", icon: SummaryIcon },
 ];
 
 export default function BottomNav() {
@@ -18,7 +19,7 @@ export default function BottomNav() {
       className="fixed bottom-0 inset-x-0 border-t border-[#eadfce] bg-background/95 backdrop-blur dark:border-[#3a322b]"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <ul className="mx-auto grid max-w-xl grid-cols-4">
+      <ul className="mx-auto grid max-w-xl grid-cols-5">
         {tabs.map((tab) => {
           const active = pathname.startsWith(tab.href);
           const Icon = tab.icon;
@@ -64,6 +65,14 @@ function ReadIcon({ active }: { active: boolean }) {
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path d="M12 6.5C10 5 6.5 4.5 4 5.2V19c2.5-.7 6-.2 8 1.3 2-1.5 5.5-2 8-1.3V5.2C17.5 4.5 14 5 12 6.5Z" stroke="currentColor" strokeWidth={active ? 2 : 1.6} strokeLinejoin="round" />
       <path d="M12 6.5V20.3" stroke="currentColor" strokeWidth={active ? 2 : 1.6} />
+    </svg>
+  );
+}
+
+function SummaryIcon({ active }: { active: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M5 19V10M10 19V5M15 19v-7M20 19V8" stroke="currentColor" strokeWidth={active ? 2 : 1.6} strokeLinecap="round" />
     </svg>
   );
 }
