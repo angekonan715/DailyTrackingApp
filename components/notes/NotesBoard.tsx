@@ -545,26 +545,54 @@ function NoteFile({
   onAskDelete: () => void;
   onDelete: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <article className="rounded-2xl bg-card p-4">
+    <article className="rounded-2xl bg-card p-4 ring-1 ring-[#eadfce] dark:ring-[#3a322b]">
       <div className="flex items-center gap-2">
         <button type="button" onClick={onOpen} className="min-h-12 min-w-0 flex-1 text-left">
-          <span className="block font-semibold">{title}</span>
+          <span className="reading block text-lg font-normal">{title}</span>
           <span className="mt-1 block text-sm text-muted">{subtitle}</span>
         </button>
-        <button type="button" onClick={onMoveStart} className="min-h-12 px-2 text-sm font-medium text-accent">
-          Move
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label="Note actions"
+          onClick={() => setOpen((current) => !current)}
+          className="flex h-12 w-12 items-center justify-center rounded-full text-lg tracking-widest text-muted"
+        >
+          ···
         </button>
-        {confirming ? (
-          <button type="button" disabled={busy} onClick={onDelete} className="min-h-12 px-2 text-sm font-medium text-red-600 dark:text-red-400">
-            Trash
-          </button>
-        ) : (
-          <button type="button" onClick={onAskDelete} className="min-h-12 px-2 text-sm text-muted">
-            Delete
-          </button>
-        )}
       </div>
+      {open ? (
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onMoveStart();
+            }}
+            className="min-h-11 px-2 text-sm text-accent"
+          >
+            Move
+          </button>
+          {confirming ? (
+            <button type="button" disabled={busy} onClick={onDelete} className="min-h-11 px-2 text-sm text-red-700 dark:text-red-300">
+              Trash
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onAskDelete();
+              }}
+              className="min-h-11 px-2 text-sm text-muted"
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      ) : null}
       {moving ? (
         <label className="mt-3 block text-sm font-medium">
           Folder

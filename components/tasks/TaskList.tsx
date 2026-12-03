@@ -317,10 +317,10 @@ function TaskRow({
             className="flex w-14 shrink-0 items-center justify-center"
           >
             <span
-              className={`flex h-7 w-7 items-center justify-center rounded-md border-2 text-sm ${
+              className={`check-box flex h-8 w-8 items-center justify-center rounded-md border-2 text-sm ${
                 task.done
-                  ? "border-accent bg-accent text-white dark:text-neutral-950"
-                  : "border-muted"
+                  ? "scale-100 border-accent bg-accent text-white dark:text-neutral-950"
+                  : "border-[#cbbfaa] dark:border-[#5c5146]"
               }`}
             >
               {task.done ? "✓" : ""}

@@ -42,6 +42,8 @@ export default function NoteEditor({
   const latest = useRef({ title: "", body: "" });
   const [menu, setMenu] = useState<{ top: number; left: number; width: number } | null>(null);
   const [home, setHome] = useState(folderId ?? "");
+  const [titling, setTitling] = useState(false);
+  const [moreFormat, setMoreFormat] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,23 +217,31 @@ export default function NoteEditor({
         </button>
         <p className="text-sm text-muted">{status}</p>
       </div>
-      <section className="rounded-3xl bg-[#fffdf8] px-5 pb-28 pt-6 text-slate-900 shadow-[0_18px_50px_rgba(0,0,0,0.28)]">
+      <section className="rounded-3xl bg-[#fffdf8] px-7 pb-16 pt-8 text-slate-900 shadow-[0_8px_28px_rgba(60,40,20,0.08)] dark:bg-[#221e1a] dark:text-[#f4ecdf]">
         {context ? <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{context}</p> : null}
         <label className="sr-only" htmlFor="note-title">
           Title
         </label>
-        <input
-          id="note-title"
-          value={title}
-          onChange={(event) => {
-            const next = event.target.value;
-            setTitle(next);
-            if (ready.current) schedule(next, latest.current.body);
-          }}
-          maxLength={200}
-          placeholder="Title"
-          className="mt-1 w-full bg-transparent text-2xl font-semibold outline-none placeholder:text-slate-400"
-        />
+        {titling || title.length === 0 ? (
+          <input
+            id="note-title"
+            value={title}
+            onChange={(event) => {
+              const next = event.target.value;
+              setTitle(next);
+              if (ready.current) schedule(next, latest.current.body);
+            }}
+            onBlur={() => setTitling(false)}
+            autoFocus={titling}
+            maxLength={200}
+            placeholder="Title"
+            className="reading mt-1 w-full bg-transparent text-3xl font-normal outline-none placeholder:text-slate-400"
+          />
+        ) : (
+          <button type="button" onClick={() => setTitling(true)} className="reading mt-1 w-full text-left text-3xl font-normal">
+            {title}
+          </button>
+        )}
         <div className="relative mt-4">
           {visibleText(body).length === 0 ? (
             <span className="pointer-events-none absolute text-lg text-slate-400">Write here</span>
@@ -298,16 +308,23 @@ export default function NoteEditor({
             <StyleButton label="Underline" className="underline" onPick={() => pressTool("underline")}>
               U
             </StyleButton>
-            <StyleButton label="Heading" onPick={() => pressTool("heading")}>
-              H
-            </StyleButton>
-            <StyleButton label="Bullet list" onPick={() => pressTool("bullets")}>
-              <BulletIcon />
-            </StyleButton>
-            <StyleButton label="Numbered list" onPick={() => pressTool("numbers")}>
-              <NumberIcon />
+            <StyleButton label={moreFormat ? "Fewer styles" : "More styles"} onPick={() => setMoreFormat((open) => !open)}>
+              {moreFormat ? "–" : "+"}
             </StyleButton>
           </div>
+          {moreFormat ? (
+            <div className="mt-1 flex items-center gap-1">
+              <StyleButton label="Heading" onPick={() => pressTool("heading")}>
+                H
+              </StyleButton>
+              <StyleButton label="Bullet list" onPick={() => pressTool("bullets")}>
+                <BulletIcon />
+              </StyleButton>
+              <StyleButton label="Numbered list" onPick={() => pressTool("numbers")}>
+                <NumberIcon />
+              </StyleButton>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {folders ? (

@@ -6,9 +6,7 @@ import type { Book, DailySteps, ReadingSession, Task, Workout } from "@/types";
 import PageHeader from "@/components/PageHeader";
 import SetupNotice from "@/components/SetupNotice";
 import WeeklyInsight from "@/components/summary/WeeklyInsight";
-import FamilyBoard from "@/components/summary/FamilyBoard";
-import GoalBoard from "@/components/goals/GoalBoard";
-import { ALL_GOAL_METRICS } from "@/lib/goals";
+import CoachSheet from "@/components/summary/CoachSheet";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { addDays, dayStreak, parseDayKey, startOfWeek, toDayKey } from "@/lib/dates";
@@ -102,6 +100,7 @@ function SummaryScreen() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const weekStart = todayKey ? toDayKey(startOfWeek(parseDayKey(todayKey))) : "";
   const weekEnd = weekStart ? toDayKey(addDays(parseDayKey(weekStart), 7)) : "";
@@ -252,11 +251,18 @@ function SummaryScreen() {
           </section>
         </div>
       ) : null}
-      <div className="mt-6 space-y-3 font-sans">
-        <GoalBoard metrics={ALL_GOAL_METRICS} charts />
-        {todayKey ? <FamilyBoard todayKey={todayKey} /> : null}
+      <div className="mt-6 flex items-center justify-between text-sm">
+        <Link href="/progress" className="min-h-11 underline decoration-[#cbbfaa] underline-offset-4">
+          Progress and family
+        </Link>
+        {todayKey ? (
+          <button type="button" onClick={() => setAsking(true)} className="min-h-11 text-muted">
+            Ask
+          </button>
+        ) : null}
       </div>
       {todayKey ? <WeeklyInsight today={todayKey} /> : null}
+      {todayKey ? <CoachSheet today={todayKey} open={asking} onClose={() => setAsking(false)} /> : null}
     </div>
   );
 }

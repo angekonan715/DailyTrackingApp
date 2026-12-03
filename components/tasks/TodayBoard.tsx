@@ -13,7 +13,8 @@ import { addDays, formatLongDate, parseDayKey, relativeDayLabel, toDayKey } from
 import { sortTasks } from "@/lib/tasks";
 import { workoutFromTask } from "@/lib/task-workout";
 import DailyQuote from "@/components/summary/DailyQuote";
-import QuickWorkout from "@/components/workouts/QuickWorkout";
+import CoachSheet from "@/components/summary/CoachSheet";
+import Link from "next/link";
 import { carriedOnServer, readCarried, rememberCarried, subscribeCarried } from "@/lib/carried";
 import { subscribeLocalDay } from "@/lib/local-day";
 
@@ -102,6 +103,7 @@ function TaskScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [carrying, setCarrying] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [todoOnly, setTodoOnly] = useState(false);
   const savedPositions = useRef(new Map<string, number>());
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -402,17 +404,17 @@ function TaskScreen() {
   if (focusToday) {
     return (
       <>
-        {todayKey ? <DailyQuote today={todayKey} quiet className="mb-4" /> : null}
-        <header className="mb-5 flex items-start justify-between gap-3">
+        {todayKey ? <DailyQuote today={todayKey} quiet className="mb-6" /> : null}
+        <header className="mb-6 flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold">Today</h1>
-            <p className="mt-0.5 text-sm text-muted">{todayKey ? formatLongDate(todayKey) : "Loading date…"}</p>
+            <h1 className="reading text-4xl font-normal tracking-tight">Today</h1>
+            <p className="mt-1 text-sm text-muted">{todayKey ? formatLongDate(todayKey) : "Loading date…"}</p>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setTodoOnly(false)}
-              className="min-h-11 px-2 text-sm font-medium text-muted"
+              className="min-h-11 px-2 text-sm text-muted"
             >
               Other days
             </button>
@@ -420,15 +422,17 @@ function TaskScreen() {
           </div>
         </header>
         {error ? (
-          <div role="alert" className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm">
-            <p className="text-red-600 dark:text-red-400">{error}</p>
+          <div role="alert" className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-[#eadfce] dark:ring-[#3a322b]">
+            <p className="text-red-700 dark:text-red-300">{error}</p>
             <button type="button" onClick={() => void reload()} className="mt-2 min-h-11 font-medium text-accent">
               Try again
             </button>
           </div>
         ) : null}
-        <QuickWorkout />
+        {ready && tasks.length === 0 ? <p className="reading mb-4 text-lg">Nothing for today.</p> : null}
         {list}
+        <QuietLinks today={todayKey} onAsk={() => setAsking(true)} />
+        <CoachSheet today={todayKey} open={asking} onClose={() => setAsking(false)} />
       </>
     );
   }
@@ -451,7 +455,7 @@ function TaskScreen() {
             ‹
           </button>
           <div className="min-w-0 flex-1 text-center">
-            <h1 className="text-2xl font-bold">
+            <h1 className="reading nums text-4xl font-normal tracking-tight">
               {activeDate && todayKey ? relativeDayLabel(activeDate, todayKey) : "Today"}
             </h1>
             <p className="mt-0.5 text-sm text-muted">
@@ -491,43 +495,16 @@ function TaskScreen() {
           {total > 0 ? <p className="text-muted">{percent}%</p> : null}
         </div>
         <div
-          className="h-2 overflow-hidden rounded-full bg-card"
+          className="h-0.5 overflow-hidden rounded-full bg-[#e6d9c8] dark:bg-[#3a322b]"
           role="progressbar"
           aria-valuenow={percent}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label="Tasks done"
         >
-          <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
+          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${percent}%` }} />
         </div>
       </div>
-
-      {viewingToday ? (
-        <button
-          type="button"
-          onClick={carryOver}
-          disabled={carrying || !ready}
-          className="mb-4 min-h-12 w-full rounded-xl bg-card text-sm font-medium disabled:opacity-60"
-        >
-          {carrying ? "Moving…" : "Carry over from yesterday"}
-        </button>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => {
-          setNotice(null);
-          setError(null);
-          setPicked("");
-          setTodoOnly(true);
-          setAdding(false);
-        }}
-        className="mb-4 min-h-12 w-full rounded-xl bg-card text-sm font-semibold"
-      >
-        Today only
-      </button>
-
-      <QuickWorkout />
 
       {notice ? (
         <p role="status" className="mb-4 text-sm text-muted">
@@ -535,16 +512,60 @@ function TaskScreen() {
         </p>
       ) : null}
       {error ? (
-        <div role="alert" className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm">
-          <p className="text-red-600 dark:text-red-400">{error}</p>
+        <div role="alert" className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm ring-1 ring-[#eadfce] dark:ring-[#3a322b]">
+          <p className="text-red-700 dark:text-red-300">{error}</p>
           <button type="button" onClick={() => void reload()} className="mt-2 min-h-11 font-medium text-accent">
             Try again
           </button>
         </div>
       ) : null}
 
+      {ready && tasks.length === 0 ? <p className="reading mb-4 text-lg">Nothing planned.</p> : null}
       {list}
+      <div className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        {viewingToday ? (
+          <button type="button" onClick={carryOver} disabled={carrying || !ready} className="min-h-11 disabled:opacity-60">
+            {carrying ? "Moving…" : "Carry over from yesterday"}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            setNotice(null);
+            setError(null);
+            setPicked("");
+            setTodoOnly(true);
+            setAdding(false);
+          }}
+          className="min-h-11"
+        >
+          Today only
+        </button>
+      </div>
+      <QuietLinks today={todayKey} onAsk={() => setAsking(true)} />
+      <CoachSheet today={todayKey} open={asking} onClose={() => setAsking(false)} />
     </>
+  );
+}
+
+function QuietLinks({ today, onAsk }: { today: string; onAsk: () => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+      <Link href="/summary" className="inline-flex min-h-11 items-center">
+        This week
+      </Link>
+      <Link href="/hobbies" className="inline-flex min-h-11 items-center">
+        Hobby
+      </Link>
+      <Link href="/workouts" className="inline-flex min-h-11 items-center">
+        Log a workout
+      </Link>
+      {today ? (
+        <button type="button" onClick={onAsk} className="min-h-11">
+          Ask
+        </button>
+      ) : null}
+    </div>
   );
 }
 

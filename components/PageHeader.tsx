@@ -10,7 +10,7 @@ export default function PageHeader({
   return (
     <header className="flex items-end justify-between mb-6">
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <h1 className="reading text-3xl font-normal tracking-tight">{title}</h1>
         {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
       </div>
       {action}
