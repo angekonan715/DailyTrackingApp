@@ -7,6 +7,7 @@ import PageHeader from "@/components/PageHeader";
 import SetupNotice from "@/components/SetupNotice";
 import WeeklyInsight from "@/components/summary/WeeklyInsight";
 import CoachSheet from "@/components/summary/CoachSheet";
+import FamilyBoard from "@/components/summary/FamilyBoard";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { addDays, dayStreak, parseDayKey, startOfWeek, toDayKey } from "@/lib/dates";
@@ -249,6 +250,11 @@ function SummaryScreen() {
               />
             </div>
           </section>
+        </div>
+      ) : null}
+      {todayKey ? (
+        <div className="mt-6 font-sans">
+          <FamilyBoard todayKey={todayKey} />
         </div>
       ) : null}
       <div className="mt-6 flex items-center justify-between text-sm">
